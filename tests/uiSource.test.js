@@ -376,7 +376,7 @@ test("mobile HTTP development does not accidentally set Secure cookies from a st
 
 test("room creation reports network, phone-session and proxy errors in plain language", () => {
   assert.match(app, /Gameverse server tak request nahi pahunchi/);
-  assert.match(app, /Is phone\/browser par Gameverse login nahi mila/);
+  assert.match(app, /Session expire ho gaya/);
   assert.match(app, /unexpected response diya \(HTTP/);
 });
 
@@ -431,5 +431,5 @@ test("loading indicators have visible spinner and avatar fallback styling", () =
 });
 
 test("medium and narrow phone profile statistics remain readable", () => {
-  assert.match(css, /@media\(max-width:520px\)[\s\S]*?\.profile-stats\{grid-template-columns:1fr\}/);
+  assert.match(css, /@media\(max-width:520px\)[\s\S]*?\.profile-stats\{grid-template-columns:1fr;/);
 });
