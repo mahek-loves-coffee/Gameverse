@@ -389,8 +389,9 @@ test("HTTP room creation validates and constructs the new room before detaching 
 
 
 test("authenticated API requests preserve the saved bearer token when custom headers are passed", () => {
-  assert.match(app, /const \{ headers: customHeaders = \{\}, \.\.\.fetchOptions \} = options/);
-  assert.match(app, /\.\.\.\(savedToken \? \{ Authorization: `Bearer \\?\$\{savedToken\}` \} : \{\}\)/);
+  assert.ok(app.includes("const { headers: customHeaders = {}, ...fetchOptions } = options"));
+  assert.ok(app.includes("...(savedToken ? { Authorization: `Bearer ${savedToken}` } : {})"));
+  assert.ok(app.includes("...customHeaders"));
 });
 
 test("room and match routes preserve deep links while the authenticated socket initializes", () => {
