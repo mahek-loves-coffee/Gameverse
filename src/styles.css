@@ -645,3 +645,12 @@ button,input,select,textarea{touch-action:manipulation}
   .hand-area .uno-actions .primary-btn{flex:1 1 145px}
   .hand-area .uno-actions .outline-btn,.hand-area .uno-actions .uno-call-btn,.hand-area .uno-actions .uno-catch-btn{flex:1 1 110px}
 }
+
+
+/* Keep the sign-in panel and intro readable on narrow tablets before phone styles apply. */
+@media(max-width:860px){
+  .auth-shell{grid-template-columns:minmax(0,1fr);justify-items:center;align-content:center;gap:28px;padding:36px 24px}
+  .auth-left{width:min(100%,580px);max-width:580px}
+  .auth-card-panel{width:min(100%,460px)}
+  .brand-lockup{margin-bottom:28px}
+}
