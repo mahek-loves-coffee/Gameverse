@@ -630,3 +630,18 @@ button,input,select,textarea{touch-action:manipulation}
 @keyframes gameverseSpin{to{transform:rotate(360deg)}}
 .avatar-loading{width:100%;height:100%;min-height:90px;border-radius:16px;background:radial-gradient(circle at 50% 35%,#a995ff38,transparent 55%),linear-gradient(135deg,#36265e,#1b2442);animation:avatarLoadingPulse 1.4s ease-in-out infinite alternate}
 @keyframes avatarLoadingPulse{to{opacity:.55}}
+
+
+/* UNO hand controls form one responsive group instead of bunching together. */
+.hand-area{display:flex;flex-direction:column;gap:10px;min-width:0;width:100%}
+.hand-area .uno-hand{min-width:0}
+.hand-area .uno-actions{flex-wrap:wrap}
+@media(max-width:720px){
+  .hand-area{gap:8px}
+  .hand-area .hand-head{gap:8px}
+  .hand-area .uno-actions{justify-content:stretch;align-items:stretch;gap:8px}
+  .hand-area .uno-actions label{display:flex;align-items:center;gap:5px;min-width:0}
+  .hand-area .uno-actions select{max-width:125px;min-width:0}
+  .hand-area .uno-actions .primary-btn{flex:1 1 145px}
+  .hand-area .uno-actions .outline-btn,.hand-area .uno-actions .uno-call-btn,.hand-area .uno-actions .uno-catch-btn{flex:1 1 110px}
+}
