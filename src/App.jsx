@@ -98,7 +98,7 @@ function App() {
     <Route path="/signup" element={user?<Navigate to="/" replace/>:<AuthPage signup onAuth={setUser}/>}/>
     <Route path="/" element={user?(socket?<Home user={user} socket={socket} socketStatus={socketStatus} socketError={socketError} onLogout={logout} uiTheme={uiTheme} onToggleTheme={()=>setUiTheme(t=>t==="dark"?"light":"dark")}/>:<div className="loading-screen"><RefreshCw className="spin"/> Preparing your Gameverse connection...</div>):<Navigate to="/login" replace/>}/>
     <Route path="/avatar" element={user?<Suspense fallback={<div className="loading-screen">Loading Avatar Studio...</div>}><AvatarStudio initialAvatar={user.avatar} onSave={saveAvatar} onBack={()=>navigate("/")}/></Suspense>:<Navigate to="/login" replace/>}/>
-    <Route path="/profile" element={user?<Profile user={user} onBack={()=>navigate("/")} onLogout={logout}/>:<Navigate to="/login" replace/>}/>
+    <Route path="/profile" element={user?<Suspense fallback={<div className="loading-screen">Loading your profile...</div>}><Profile user={user} onBack={()=>navigate("/")} onLogout={logout}/></Suspense>:<Navigate to="/login" replace/>}/>
     <Route path="/room/:code" element={user&&socket?<Lobby user={user} socket={socket}/>:<Navigate to="/" replace/>}/>
     <Route path="/play/:code" element={user&&socket?<PlayRoute user={user} socket={socket}/>:<Navigate to="/" replace/>}/>
     <Route path="*" element={<Navigate to={user?"/":"/login"} replace/>}/>
