@@ -415,7 +415,7 @@ test("lobby room summaries restore recent room chat after reconnect or refresh",
 test("copy room code action reports success or a manual-copy fallback", () => {
   assert.match(app, /async function copyRoomCode\(\)/);
   assert.match(app, /navigator\.clipboard\?\.writeText/);
-  assert.match(app, /Clipboard unavailable/);
+  assert.match(app, /Room code copy nahi hua/);
   assert.match(app, /Room code copied/);
 });
 
@@ -448,5 +448,5 @@ test("game creation controls prevent overlapping room creation requests", () => 
 test("UNO hand section has explicit spacing and mobile wrapping for action controls", () => {
   assert.match(css, /\.hand-area\{display:flex;flex-direction:column;gap:10px/);
   assert.match(css, /\.hand-area \.uno-actions\{flex-wrap:wrap\}/);
-  assert.match(css, /@media\(max-width:720px\)[\s\S]*?\.hand-area \.uno-actions\{justify-content:stretch;align-items:stretch;gap:8px\}/);
+  assert.match(css, /@media\(max-width:720px\)[\s\S]*?\.hand-area \.uno-actions\{justify-content:flex-start;align-items:stretch;gap:8px\}/);
 });
