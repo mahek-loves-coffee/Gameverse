@@ -7,7 +7,6 @@ const AvatarStudio = lazy(() => import("./components/AvatarStudio"));
 import AvatarPortrait from "./components/AvatarPortrait";
 const GameBoard = lazy(() => import("./components/GameBoard"));
 import GameCardVisual from "./components/GameCardVisual";
-import { waitForSocketConnection } from "./socketConnection.js";
 
 const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 const SOCKET_BASE = API_BASE || undefined;
@@ -24,16 +23,22 @@ async function api(url, options={}) {
   let response;
   let savedToken = "";
   try { savedToken = localStorage.getItem("gv_session_token") || ""; } catch { /* storage can be unavailable */ }
+  const { headers: customHeaders = {}, ...fetchOptions } = options;
+  const headers = {
+    ...(options.body ? { "Content-Type": "application/json" } : {}),
+    ...(savedToken ? { Authorization: `Bearer ${savedToken}` } : {}),
+    ...customHeaders
+  };
   try {
-    response = await fetch(apiUrl(url),{credentials:"include",headers:{"Content-Type":"application/json",...(savedToken ? { Authorization: `Bearer ${savedToken}` } : {}),...(options.headers||{})},...options});
-  } catch (error) {
-    throw new Error("Gameverse server tak request nahi pahunchi. PC par npm run dev chalu hai aur dono devices same Wi-Fi par hain, ye check karo.");
+    response = await fetch(apiUrl(url), { credentials: "include", ...fetchOptions, headers });
+  } catch {
+    throw new Error("Gameverse server tak request nahi pahunchi. Internet connection aur server status check karo.");
   }
   const contentType = response.headers.get("content-type") || "";
   let data = {};
-  if (contentType.includes("application/json")) data = await response.json().catch(()=>({}));
-  if(!response.ok) {
-    if(response.status === 401) throw new Error("Is phone/browser par Gameverse login nahi mila. Phone par apne account se sign in karo; PC ka login phone par share nahi hota.");
+  if (contentType.includes("application/json")) data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    if (response.status === 401) throw new Error("Session expire ho gaya. Dobara sign in karo.");
     throw new Error(data.error || `Gameverse request failed (HTTP ${response.status}).`);
   }
   if (!contentType.includes("application/json")) throw new Error(`Gameverse API ne JSON ki jagah unexpected response diya (HTTP ${response.status}). Server/proxy check karo.`);
@@ -184,7 +189,26 @@ function FriendsHub({socket}) {
   const [busy,setBusy]=useState(false);
   async function refresh(){try{setData(await api("/api/friends"));}catch(e){setNotice(e.message);}}
   useEffect(()=>{refresh();},[]);
-  useEffect(()=>{if(!active){setMessages([]);return;}let live=true;setMessages([]);api(`/api/messages/${active.userId}`).then(d=>{if(live)setMessages(d.messages||[]);}).catch(e=>setNotice(e.message));const onDm=m=>{if(m.senderId===active.userId||m.receiverId===active.userId)setMessages(list=>list.some(x=>x.id===m.id)?list:[...list,m]);};socket?.on("dm:new",onDm);return()=>{live=false;socket?.off("dm:new",onDm);};},[active?.userId,socket]);
+  useEffect(()=>{
+    if(!active){setMessages([]);return;}
+    let live=true;
+    setMessages([]);
+    const onDm=m=>{
+      if(m.senderId===active.userId||m.receiverId===active.userId){
+        setMessages(list=>list.some(x=>x.id===m.id)?list:[...list,m]);
+      }
+    };
+    socket?.on("dm:new",onDm);
+    api(`/api/messages/${active.userId}`).then(d=>{
+      if(!live)return;
+      setMessages(current=>{
+        const merged=new Map((d.messages||[]).map(message=>[message.id,message]));
+        current.forEach(message=>merged.set(message.id,message));
+        return [...merged.values()].sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt));
+      });
+    }).catch(e=>{if(live)setNotice(e.message);});
+    return()=>{live=false;socket?.off("dm:new",onDm);};
+  },[active?.userId,socket]);
   async function search(e){e?.preventDefault();setNotice("");try{const d=await api(`/api/users/search?q=${encodeURIComponent(query)}`);setResults(d.users||[]);}catch(e){setNotice(e.message);}}
   async function request(username){try{await api("/api/friends/request",{method:"POST",body:JSON.stringify({username})});setNotice(`Request sent to @${username}.`);setResults([]);setQuery("");refresh();}catch(e){setNotice(e.message);}}
   async function respond(requestId,accept){try{await api("/api/friends/respond",{method:"POST",body:JSON.stringify({requestId,accept})});refresh();setNotice(accept?"Friend request accepted.":"Request ignored.");}catch(e){setNotice(e.message);}}
@@ -210,36 +234,59 @@ function Lobby({user,socket}) {
   useEffect(()=>{
     if(!socket)return;
     let cancelled=false;
+    let resuming=false;
+    let attempt=0;
     const onUpdate=r=>setRoom(r);
     const onChat=m=>setChat(c=>[...c,m].slice(-40));
     const onStart=()=>navigate(`/play/${code}`);
     const onClosed=info=>{setError(info?.message||"Room close ho gaya.");setRoom(null);};
-    socket.on("room:update",onUpdate);socket.on("room:chat",onChat);socket.on("game:started",onStart);socket.on("room:closed",onClosed);
-    const resumeRoom=async()=>{
-      try {
-        await waitForSocketConnection(socket,15000);
-        if(cancelled)return;
-        socket.timeout(9000).emit("room:resume",{code},(timeoutError,res)=>{
-          if(cancelled)return;
-          if(timeoutError){setError("Room server response timeout. Retry connection karo.");return;}
-          if(res?.error){
-            socket.timeout(9000).emit("room:join",{code},(joinTimeout,joined)=>{
-              if(cancelled)return;
-              if(joinTimeout){setError("Room join timeout. Dobara try karo.");return;}
-              if(joined?.error){setError(joined.error);return;}
-              setRoom(joined.room);
-            });
-            return;
-          }
-          setRoom(res.room);
-          if(res.room.status==="playing")navigate(`/play/${code}`);
-        });
-      } catch (connectionError) {
-        if(!cancelled)setError(connectionError.message || "Gameverse server se connect nahi ho paaya.");
-      }
+    const resumeRoom=()=>{
+      if(cancelled||!socket.connected||resuming)return;
+      resuming=true;
+      const currentAttempt=++attempt;
+      setError("");
+      socket.timeout(9000).emit("room:resume",{code},(timeoutError,res)=>{
+        if(cancelled||currentAttempt!==attempt)return;
+        if(timeoutError){resuming=false;setError("Room server response timeout. Retry connection karo.");return;}
+        if(res?.error){
+          socket.timeout(9000).emit("room:join",{code},(joinTimeout,joined)=>{
+            if(cancelled||currentAttempt!==attempt)return;
+            resuming=false;
+            if(joinTimeout){setError("Room join timeout. Dobara try karo.");return;}
+            if(joined?.error){setError(joined.error);return;}
+            setRoom(joined.room);
+          });
+          return;
+        }
+        resuming=false;
+        setRoom(res.room);
+        if(res.room.status==="playing")navigate(`/play/${code}`);
+      });
     };
-    resumeRoom();
-    return()=>{cancelled=true;socket.off("room:update",onUpdate);socket.off("room:chat",onChat);socket.off("game:started",onStart);socket.off("room:closed",onClosed);};
+    const onConnect=()=>resumeRoom();
+    const onDisconnect=()=>{
+      attempt+=1;
+      resuming=false;
+      setError("Connection lost. Gameverse reconnect hone par room automatically resume hoga.");
+    };
+    socket.on("room:update",onUpdate);
+    socket.on("room:chat",onChat);
+    socket.on("game:started",onStart);
+    socket.on("room:closed",onClosed);
+    socket.on("connect",onConnect);
+    socket.on("disconnect",onDisconnect);
+    if(socket.connected)resumeRoom();
+    else socket.connect();
+    return()=>{
+      cancelled=true;
+      attempt+=1;
+      socket.off("room:update",onUpdate);
+      socket.off("room:chat",onChat);
+      socket.off("game:started",onStart);
+      socket.off("room:closed",onClosed);
+      socket.off("connect",onConnect);
+      socket.off("disconnect",onDisconnect);
+    };
   },[socket,code,retryCount]);
   const isHost=room?.hostId===user.userId;
   function ready(){
@@ -287,25 +334,45 @@ function PlayRoute({user,socket}) {
   useEffect(()=>{
     if(!socket)return;
     let cancelled=false;
+    let resuming=false;
+    let attempt=0;
     const onState=s=>setGame(s);
     const onPrivate=s=>setPrivateState(s||{});
     const onClosed=info=>setError(info?.message||"Room close ho gaya.");
-    socket.on("game:state",onState);socket.on("game:private",onPrivate);socket.on("room:closed",onClosed);
-    const resumeGame=async()=>{
-      try {
-        await waitForSocketConnection(socket,15000);
-        if(cancelled)return;
-        socket.timeout(9000).emit("room:resume",{code},(timeoutError,res)=>{
-          if(cancelled)return;
-          if(timeoutError)setError("Game reconnect timeout. Retry connection karo.");
-          else if(res?.error)setError(res.error);
-        });
-      } catch (connectionError) {
-        if(!cancelled)setError(connectionError.message || "Gameverse server se connect nahi ho paaya.");
-      }
+    const resumeGame=()=>{
+      if(cancelled||!socket.connected||resuming)return;
+      resuming=true;
+      const currentAttempt=++attempt;
+      setError("");
+      socket.timeout(9000).emit("room:resume",{code},(timeoutError,res)=>{
+        if(cancelled||currentAttempt!==attempt)return;
+        resuming=false;
+        if(timeoutError)setError("Game reconnect timeout. Retry connection karo.");
+        else if(res?.error)setError(res.error);
+      });
     };
-    resumeGame();
-    return()=>{cancelled=true;socket.off("game:state",onState);socket.off("game:private",onPrivate);socket.off("room:closed",onClosed);};
+    const onConnect=()=>resumeGame();
+    const onDisconnect=()=>{
+      attempt+=1;
+      resuming=false;
+      setError("Connection lost. Gameverse reconnect hone par match automatically resume hoga.");
+    };
+    socket.on("game:state",onState);
+    socket.on("game:private",onPrivate);
+    socket.on("room:closed",onClosed);
+    socket.on("connect",onConnect);
+    socket.on("disconnect",onDisconnect);
+    if(socket.connected)resumeGame();
+    else socket.connect();
+    return()=>{
+      cancelled=true;
+      attempt+=1;
+      socket.off("game:state",onState);
+      socket.off("game:private",onPrivate);
+      socket.off("room:closed",onClosed);
+      socket.off("connect",onConnect);
+      socket.off("disconnect",onDisconnect);
+    };
   },[socket,code,retryCount]);
   function action(action){
     return new Promise((resolve,reject)=>{
