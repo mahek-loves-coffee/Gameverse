@@ -433,3 +433,20 @@ test("loading indicators have visible spinner and avatar fallback styling", () =
 test("medium and narrow phone profile statistics remain readable", () => {
   assert.match(css, /@media\(max-width:520px\)[\s\S]*?\.profile-stats\{grid-template-columns:1fr;/);
 });
+
+
+test("room code copy falls back to a temporary textarea when clipboard permission is denied", () => {
+  assert.match(app, /let copiedSuccessfully=false/);
+  assert.match(app, /catch \{ \/\* Fall back when clipboard permissions or browser support block the API/);
+  assert.match(app, /finally \{ field\.remove\(\); \}/);
+});
+
+test("game creation controls prevent overlapping room creation requests", () => {
+  assert.match(app, /disabled=\{Boolean\(creating\)\}/);
+});
+
+test("UNO hand section has explicit spacing and mobile wrapping for action controls", () => {
+  assert.match(css, /\.hand-area\{display:flex;flex-direction:column;gap:10px/);
+  assert.match(css, /\.hand-area \.uno-actions\{flex-wrap:wrap\}/);
+  assert.match(css, /@media\(max-width:720px\)[\s\S]*?\.hand-area \.uno-actions\{justify-content:stretch;align-items:stretch;gap:8px\}/);
+});
