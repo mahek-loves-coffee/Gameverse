@@ -397,7 +397,7 @@ test("authenticated API requests preserve the saved bearer token when custom hea
 test("room and match routes preserve deep links while the authenticated socket initializes", () => {
   assert.match(app, /Reconnecting to your room/);
   assert.match(app, /Reconnecting to your match/);
-  assert.doesNotMatch(app, /path="\\/room:\/code" element=\{user&&socket\?/);
+  assert.ok(app.includes('path="/room/:code" element={user?(socket?'));
 });
 
 test("lobby and gameplay views automatically resume after Socket.IO reconnects", () => {
