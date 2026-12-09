@@ -297,7 +297,7 @@ function roomSummary(room) {
   return {
     code: room.code, gameId: room.gameId, mode: room.mode, status: room.status,
     hostId: room.hostId, players: room.players.map(p => ({ userId: p.userId, username: p.username, avatar: p.avatar, ready: p.ready, connected: p.connected !== false })),
-    maxPlayers: room.maxPlayers
+    maxPlayers: room.maxPlayers, chat: (room.chat || []).slice(-40)
   };
 }
 function emitRoom(room) { io.to(room.code).emit("room:update", roomSummary(room)); }
