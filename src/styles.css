@@ -602,3 +602,31 @@ button,input,select,textarea{touch-action:manipulation}
 @media(hover:none){
   button,.game-open,.uno-mode-option{ -webkit-tap-highlight-color:transparent }
 }
+
+
+/* Responsive hardening: keep the premium creator inside medium desktop/tablet widths. */
+@media(max-width:1180px){
+  .studio-layout-premium{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:16px}
+  .studio-preview-premium,.studio-controls-premium{padding:clamp(14px,2.2vw,24px)}
+  .preview-heading h1{font-size:clamp(28px,3.3vw,38px)}
+  .avatar-stage-backdrop{min-height:440px}
+}
+@media(max-width:900px){
+  .studio-layout-premium{grid-template-columns:minmax(0,1fr);max-width:760px}
+  .studio-preview-premium,.studio-controls-premium{min-width:0}
+  .avatar-stage-backdrop{min-height:420px}
+}
+@media(max-width:520px){
+  .profile-stats{grid-template-columns:1fr;max-width:420px}
+  .profile-stats>div{min-height:64px;padding:12px 14px}
+  .profile-stats span{font-size:8px}
+  .lobby-top{gap:8px}
+  .lobby-top>.eyebrow{text-align:right;font-size:8px;letter-spacing:1px}
+  .room-code-box b{overflow-wrap:anywhere}
+}
+
+/* Missing loading states: keep lazy 3D fallbacks and connection indicators visible. */
+.spin{animation:gameverseSpin 1s linear infinite;transform-origin:center}
+@keyframes gameverseSpin{to{transform:rotate(360deg)}}
+.avatar-loading{width:100%;height:100%;min-height:90px;border-radius:16px;background:radial-gradient(circle at 50% 35%,#a995ff38,transparent 55%),linear-gradient(135deg,#36265e,#1b2442);animation:avatarLoadingPulse 1.4s ease-in-out infinite alternate}
+@keyframes avatarLoadingPulse{to{opacity:.55}}
