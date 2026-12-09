@@ -104,8 +104,8 @@ function App() {
     <Route path="/" element={user?(socket?<Home user={user} socket={socket} socketStatus={socketStatus} socketError={socketError} onLogout={logout} uiTheme={uiTheme} onToggleTheme={()=>setUiTheme(t=>t==="dark"?"light":"dark")}/>:<div className="loading-screen"><RefreshCw className="spin"/> Preparing your Gameverse connection...</div>):<Navigate to="/login" replace/>}/>
     <Route path="/avatar" element={user?<Suspense fallback={<div className="loading-screen">Loading Avatar Studio...</div>}><AvatarStudio initialAvatar={user.avatar} onSave={saveAvatar} onBack={()=>navigate("/")}/></Suspense>:<Navigate to="/login" replace/>}/>
     <Route path="/profile" element={user?<Suspense fallback={<div className="loading-screen">Loading your profile...</div>}><Profile user={user} onBack={()=>navigate("/")} onLogout={logout}/></Suspense>:<Navigate to="/login" replace/>}/>
-    <Route path="/room/:code" element={user&&socket?<Lobby user={user} socket={socket}/>:<Navigate to="/" replace/>}/>
-    <Route path="/play/:code" element={user&&socket?<PlayRoute user={user} socket={socket}/>:<Navigate to="/" replace/>}/>
+    <Route path="/room/:code" element={user?(socket?<Lobby user={user} socket={socket}/>:<div className="loading-screen"><RefreshCw className="spin"/> Reconnecting to your room...</div>):<Navigate to="/login" replace/>}/>
+    <Route path="/play/:code" element={user?(socket?<PlayRoute user={user} socket={socket}/>:<div className="loading-screen"><RefreshCw className="spin"/> Reconnecting to your match...</div>):<Navigate to="/login" replace/>}/>
     <Route path="*" element={<Navigate to={user?"/":"/login"} replace/>}/>
   </Routes>;
 }
@@ -229,6 +229,7 @@ function Lobby({user,socket}) {
   const [message,setMessage]=useState("");
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
+  const [copied,setCopied]=useState(false);
   const [retryCount,setRetryCount]=useState(0);
   const navigate=useNavigate();
   useEffect(()=>{
@@ -236,7 +237,7 @@ function Lobby({user,socket}) {
     let cancelled=false;
     let resuming=false;
     let attempt=0;
-    const onUpdate=r=>setRoom(r);
+    const onUpdate=r=>{setRoom(r);if(Array.isArray(r.chat))setChat(r.chat.slice(-40));};
     const onChat=m=>setChat(c=>[...c,m].slice(-40));
     const onStart=()=>navigate(`/play/${code}`);
     const onClosed=info=>{setError(info?.message||"Room close ho gaya.");setRoom(null);};
@@ -255,11 +256,13 @@ function Lobby({user,socket}) {
             if(joinTimeout){setError("Room join timeout. Dobara try karo.");return;}
             if(joined?.error){setError(joined.error);return;}
             setRoom(joined.room);
+            setChat(joined.room.chat || []);
           });
           return;
         }
         resuming=false;
         setRoom(res.room);
+        setChat(res.room.chat || []);
         if(res.room.status==="playing")navigate(`/play/${code}`);
       });
     };
@@ -316,12 +319,34 @@ function Lobby({user,socket}) {
       else setMessage("");
     });
   }
+  async function copyRoomCode(){
+    try {
+      if(navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(room.code);
+      } else {
+        const field=document.createElement("textarea");
+        field.value=room.code;
+        field.setAttribute("readonly","");
+        field.style.position="fixed";
+        field.style.opacity="0";
+        document.body.appendChild(field);
+        field.select();
+        const copiedSuccessfully=document.execCommand("copy");
+        field.remove();
+        if(!copiedSuccessfully)throw new Error("Clipboard unavailable");
+      }
+      setCopied(true);
+      setError("");
+    } catch {
+      setError("Room code copy nahi hua. Code manually select karke copy karo.");
+    }
+  }
   function leave(){if(socket?.connected)socket.emit("room:leave");navigate("/");}
   if(error&&!room)return <div className="center-message"><h2>Room connection issue</h2><p>{error}</p><button type="button" className="primary-btn" onClick={()=>{setError("");setRetryCount(value=>value+1);}}>Retry connection</button><button type="button" className="outline-btn" onClick={()=>navigate("/")}>Go home</button></div>;
   if(!room)return <div className="loading-screen">Connecting to room...</div>;
   const game=GAMES.find(g=>g.modes.some(m=>m[0]===room.gameId))||GAMES.find(g=>g.id===room.gameId);
   const selectedModeTitle=game?.modes.find(([id])=>id===room.gameId)?.[1]||game?.title||room.gameId;
-  return <main className="lobby-page"><div className="lobby-top"><button type="button" className="back-link" onClick={leave}>← Leave room</button><span className="eyebrow">MULTIPLAYER LOBBY</span></div><div className="lobby-layout"><section className="lobby-main"><div className={`lobby-game-banner ${game?.className||""} ${room.gameId==="uno-no-mercy"?"no-mercy-lobby":""}`}><span className="eyebrow">ROOM READY · {room.gameId==="uno-no-mercy"?"NO MERCY RULESET":room.gameId==="uno-flip"?"FLIP RULESET":"SELECTED MODE"}</span><h1>{selectedModeTitle}</h1><p>{room.gameId==="uno-no-mercy"?"168-card deck · stacking · 7 swap · 0 pass · 25-card knockout":"Friends ko room code share karo aur sabko ready karao."}</p><div className="room-code-box"><span>ROOM CODE</span><b>{room.code}</b><button type="button" onClick={()=>navigator.clipboard?.writeText(room.code)} title="Copy room code"><Copy size={17}/></button></div></div><div className="lobby-players"><div className="lobby-heading"><h2>Players</h2><span>{room.players.length}/{room.maxPlayers} joined</span></div><div className="player-grid">{room.players.map((p,i)=><div className="player-tile" key={p.userId}><div className="player-avatar"><Suspense fallback={<div className="avatar-loading"/>}><Avatar3D avatar={p.avatar} compact/></Suspense></div><div><b>{p.username}{p.userId===user.userId?" (You)":""}</b><small>{p.userId===room.hostId?"HOST":p.connected===false?"OFFLINE":p.ready?"READY":"NOT READY"}</small></div>{p.userId===room.hostId&&<Crown className="host-crown"/>}<span className={`ready-dot ${p.ready?"ready":""}`}/></div>)}{Array.from({length:Math.max(0,room.maxPlayers-room.players.length)}).map((_,i)=><div className="player-tile empty" key={i}><div className="player-avatar">+</div><div><b>Waiting for player</b><small>SHARE ROOM CODE</small></div></div>)}</div></div><div className="lobby-actions"><button type="button" className="outline-btn" onClick={ready}><Check size={16}/>{room.players.find(p=>p.userId===user.userId)?.ready?"Not ready":"I'm ready"}</button>{isHost&&<button type="button" className="primary-btn" onClick={start} disabled={busy||room.players.length!==room.maxPlayers||room.players.some(p=>!p.ready||p.connected===false)}><Play size={16}/>{busy?"Starting...":"Start game"}</button>}</div>{error&&<div className="inline-error">{error}</div>}</section><aside className="lobby-chat"><div className="chat-head"><b>Room chat</b><span>LIVE</span></div><div className="chat-messages">{chat.map(m=><div className="chat-message" key={m.id}><b>{m.username}</b><p>{m.message}</p></div>)}{!chat.length&&<div className="chat-empty">Say hi to your crew 👋</div>}</div><form className="chat-form" onSubmit={sendChat}><label className="sr-only" htmlFor="room-chat-input">Message your crew</label><input id="room-chat-input" aria-label="Message your crew" value={message} onChange={e=>setMessage(e.target.value)} placeholder="Message your crew..." maxLength={240}/><button type="submit" disabled={!message.trim()}><ArrowRight size={17}/></button></form></aside></div></main>;
+  return <main className="lobby-page"><div className="lobby-top"><button type="button" className="back-link" onClick={leave}>← Leave room</button><span className="eyebrow">MULTIPLAYER LOBBY</span></div><div className="lobby-layout"><section className="lobby-main"><div className={`lobby-game-banner ${game?.className||""} ${room.gameId==="uno-no-mercy"?"no-mercy-lobby":""}`}><span className="eyebrow">ROOM READY · {room.gameId==="uno-no-mercy"?"NO MERCY RULESET":room.gameId==="uno-flip"?"FLIP RULESET":"SELECTED MODE"}</span><h1>{selectedModeTitle}</h1><p>{room.gameId==="uno-no-mercy"?"168-card deck · stacking · 7 swap · 0 pass · 25-card knockout":"Friends ko room code share karo aur sabko ready karao."}</p><div className="room-code-box"><span>ROOM CODE</span><b>{room.code}</b><button type="button" onClick={copyRoomCode} title={copied?"Room code copied":"Copy room code"} aria-label={copied?"Room code copied":"Copy room code"}>{copied?<Check size={17}/>:<Copy size={17}/>}</button></div></div><div className="lobby-players"><div className="lobby-heading"><h2>Players</h2><span>{room.players.length}/{room.maxPlayers} joined</span></div><div className="player-grid">{room.players.map((p,i)=><div className="player-tile" key={p.userId}><div className="player-avatar"><Suspense fallback={<div className="avatar-loading"/>}><Avatar3D avatar={p.avatar} compact/></Suspense></div><div><b>{p.username}{p.userId===user.userId?" (You)":""}</b><small>{p.userId===room.hostId?"HOST":p.connected===false?"OFFLINE":p.ready?"READY":"NOT READY"}</small></div>{p.userId===room.hostId&&<Crown className="host-crown"/>}<span className={`ready-dot ${p.ready?"ready":""}`}/></div>)}{Array.from({length:Math.max(0,room.maxPlayers-room.players.length)}).map((_,i)=><div className="player-tile empty" key={i}><div className="player-avatar">+</div><div><b>Waiting for player</b><small>SHARE ROOM CODE</small></div></div>)}</div></div><div className="lobby-actions"><button type="button" className="outline-btn" onClick={ready}><Check size={16}/>{room.players.find(p=>p.userId===user.userId)?.ready?"Not ready":"I'm ready"}</button>{isHost&&<button type="button" className="primary-btn" onClick={start} disabled={busy||room.players.length!==room.maxPlayers||room.players.some(p=>!p.ready||p.connected===false)}><Play size={16}/>{busy?"Starting...":"Start game"}</button>}</div>{error&&<div className="inline-error">{error}</div>}</section><aside className="lobby-chat"><div className="chat-head"><b>Room chat</b><span>LIVE</span></div><div className="chat-messages">{chat.map(m=><div className="chat-message" key={m.id}><b>{m.username}</b><p>{m.message}</p></div>)}{!chat.length&&<div className="chat-empty">Say hi to your crew 👋</div>}</div><form className="chat-form" onSubmit={sendChat}><label className="sr-only" htmlFor="room-chat-input">Message your crew</label><input id="room-chat-input" aria-label="Message your crew" value={message} onChange={e=>setMessage(e.target.value)} placeholder="Message your crew..." maxLength={240}/><button type="submit" disabled={!message.trim()}><ArrowRight size={17}/></button></form></aside></div></main>;
 }
 
 function PlayRoute({user,socket}) {
