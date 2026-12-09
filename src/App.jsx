@@ -173,7 +173,7 @@ function Home({user,socket,socketStatus,socketError,onLogout,uiTheme,onToggleThe
     {error&&<div className="inline-error">{error}</div>}
     <FriendsHub socket={socket} />
     <div className="section-heading" id="game-library"><div><span className="eyebrow">PICK YOUR PLAY</span><h2>Game library</h2></div><span className="library-count">04 GAME WORLDS</span></div>
-    <section className="game-grid">{GAMES.map((g,i)=><article className={`game-card ${g.className}`} key={g.id}><div className="game-card-top"><span className="game-index">WORLD 0{i+1} · {g.id==="uno"?"CARD ARENA":g.id==="ludo"?"RACE ARENA":g.id==="raja-mantri"?"MYSTERY ARENA":"COLLECT ARENA"}</span><GameCardVisual kind={g.id}/></div><div className="game-card-body"><span className="game-players"><Users size={13}/>{g.players}</span><h3>{g.title}</h3><p>{g.sub}</p>{g.id!=="raja-mantri"&&<div className="slot-picker"><label htmlFor={`slots-${g.id}`}>PLAYER SLOTS</label><select id={`slots-${g.id}`} value={slotChoices[g.id]} onChange={e=>setSlotChoices(v=>({...v,[g.id]:Number(e.target.value)}))}>{Array.from({length:(g.id==="uno"?7:g.id==="ludo"?3:g.id==="sola-parchi"?5:0)},(_,i)=>i+(g.id==="uno"?2:g.id==="ludo"?2:4)).map(n=><option key={n} value={n}>{n} players</option>)}</select></div>}{g.id==="uno"?<div className="uno-mode-grid" aria-label="Choose UNO mode">{g.modes.map(([id,name],modeIndex)=><button type="button" key={id} className={`uno-mode-option ${id==="uno-no-mercy"?"no-mercy-option":""}`} onClick={()=>createRoom(id)} disabled={creating===id}><span className="mode-option-kicker">{id==="uno-no-mercy"?"HIGH PENALTY MODE":id==="uno-flip"?"TWO-SIDED DECK":"CLASSIC RULES"}</span><strong>{name}</strong><small>{creating===id?"Creating room...":modeIndex===0?"Play the original rules":modeIndex===1?"Switch sides mid-game":"Stack penalties · 25-card knockout"}</small><ArrowRight size={16}/></button>)}</div>:<button type="button" className="game-open" onClick={()=>createRoom(g.modes[0][0])} disabled={creating===g.modes[0][0]}>{creating===g.modes[0][0]?"Creating...":"Create room"} <ArrowRight size={15}/></button>}</div></article>)}</section>
+    <section className="game-grid">{GAMES.map((g,i)=><article className={`game-card ${g.className}`} key={g.id}><div className="game-card-top"><span className="game-index">WORLD 0{i+1} · {g.id==="uno"?"CARD ARENA":g.id==="ludo"?"RACE ARENA":g.id==="raja-mantri"?"MYSTERY ARENA":"COLLECT ARENA"}</span><GameCardVisual kind={g.id}/></div><div className="game-card-body"><span className="game-players"><Users size={13}/>{g.players}</span><h3>{g.title}</h3><p>{g.sub}</p>{g.id!=="raja-mantri"&&<div className="slot-picker"><label htmlFor={`slots-${g.id}`}>PLAYER SLOTS</label><select id={`slots-${g.id}`} value={slotChoices[g.id]} onChange={e=>setSlotChoices(v=>({...v,[g.id]:Number(e.target.value)}))}>{Array.from({length:(g.id==="uno"?7:g.id==="ludo"?3:g.id==="sola-parchi"?5:0)},(_,i)=>i+(g.id==="uno"?2:g.id==="ludo"?2:4)).map(n=><option key={n} value={n}>{n} players</option>)}</select></div>}{g.id==="uno"?<div className="uno-mode-grid" aria-label="Choose UNO mode">{g.modes.map(([id,name],modeIndex)=><button type="button" key={id} className={`uno-mode-option ${id==="uno-no-mercy"?"no-mercy-option":""}`} onClick={()=>createRoom(id)} disabled={Boolean(creating)}><span className="mode-option-kicker">{id==="uno-no-mercy"?"HIGH PENALTY MODE":id==="uno-flip"?"TWO-SIDED DECK":"CLASSIC RULES"}</span><strong>{name}</strong><small>{creating===id?"Creating room...":modeIndex===0?"Play the original rules":modeIndex===1?"Switch sides mid-game":"Stack penalties · 25-card knockout"}</small><ArrowRight size={16}/></button>)}</div>:<button type="button" className="game-open" onClick={()=>createRoom(g.modes[0][0])} disabled={Boolean(creating)}>{creating===g.modes[0][0]?"Creating...":"Create room"} <ArrowRight size={15}/></button>}</div></article>)}</section>
     <section className="home-bottom"><div className="home-bottom-icon"><Trophy/></div><div><b>Every game night gets a scoreboard.</b><p>Play rounds, collect wins, and build your Gameverse stats.</p></div><button type="button" onClick={()=>navigate("/profile")}>My profile <ArrowRight size={15}/></button></section>
   </main><footer className="site-footer">THE GAMEVERSE <span>✦</span> MADE FOR GAME NIGHTS</footer><button type="button" className="home-theme-switch" onClick={onToggleTheme} aria-label={`Switch to ${uiTheme === "dark" ? "light" : "dark"} interface`} aria-pressed={uiTheme === "dark"}><span className="theme-switch-icon">{uiTheme === "dark"?<Sun size={18}/>:<Moon size={18}/>}</span><span>{uiTheme === "dark"?"LIGHT UI":"DARK UI"}</span></button></div>;
 }
@@ -320,26 +320,34 @@ function Lobby({user,socket}) {
     });
   }
   async function copyRoomCode(){
+    let copiedSuccessfully=false;
     try {
       if(navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(room.code);
-      } else {
-        const field=document.createElement("textarea");
-        field.value=room.code;
-        field.setAttribute("readonly","");
-        field.style.position="fixed";
-        field.style.opacity="0";
-        document.body.appendChild(field);
-        field.select();
-        const copiedSuccessfully=document.execCommand("copy");
-        field.remove();
-        if(!copiedSuccessfully)throw new Error("Clipboard unavailable");
+        copiedSuccessfully=true;
       }
-      setCopied(true);
-      setError("");
-    } catch {
-      setError("Room code copy nahi hua. Code manually select karke copy karo.");
+    } catch { /* Fall back when clipboard permissions or browser support block the API. */ }
+    if(!copiedSuccessfully) {
+      const field=document.createElement("textarea");
+      field.value=room.code;
+      field.setAttribute("readonly","");
+      field.setAttribute("aria-hidden","true");
+      field.style.position="fixed";
+      field.style.opacity="0";
+      document.body.appendChild(field);
+      try {
+        field.focus();
+        field.select();
+        copiedSuccessfully=document.execCommand("copy");
+      } catch { copiedSuccessfully=false; }
+      finally { field.remove(); }
     }
+    if(!copiedSuccessfully) {
+      setError("Room code copy nahi hua. Code manually select karke copy karo.");
+      return;
+    }
+    setCopied(true);
+    setError("");
   }
   function leave(){if(socket?.connected)socket.emit("room:leave");navigate("/");}
   if(error&&!room)return <div className="center-message"><h2>Room connection issue</h2><p>{error}</p><button type="button" className="primary-btn" onClick={()=>{setError("");setRetryCount(value=>value+1);}}>Retry connection</button><button type="button" className="outline-btn" onClick={()=>navigate("/")}>Go home</button></div>;
