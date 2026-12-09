@@ -305,7 +305,7 @@ test("room creation uses authenticated HTTP to avoid the initial mobile socket r
   assert.match(app, /api\("\/api\/rooms", \{ method: "POST"/);
   assert.match(server, /app\.post\("\/api\/rooms", requireAuth/);
   assert.match(roomFactory, /socketId, ready: true, connected: Boolean\(socketId\)/);
-  assert.match(app, /await waitForSocketConnection\(socket,15000\)/);
+  assert.match(app, /const onConnect=\(\)=>resumeRoom\(\)/);
   assert.match(app, /Retry connection/);
   assert.match(app, /socketStatus/);
   assert.match(app, /connect_error/);
@@ -385,4 +385,50 @@ test("HTTP room creation validates and constructs the new room before detaching 
   assert.match(server, /createWaitingRoom\(\{ code, gameId, playerSlots: validation\.slots, user, socketId: null \}\)/);
   assert.match(server, /detachUserFromRooms\(req\.user\.id\);\s*rooms\.set\(code, room\)/);
   assert.match(server, /\[Gameverse room create\]/);
+});
+
+
+test("authenticated API requests preserve the saved bearer token when custom headers are passed", () => {
+  assert.match(app, /const \{ headers: customHeaders = \{\}, \.\.\.fetchOptions \} = options/);
+  assert.match(app, /\.\.\.\(savedToken \? \{ Authorization: `Bearer \\?\$\{savedToken\}` \} : \{\}\)/);
+});
+
+test("room and match routes preserve deep links while the authenticated socket initializes", () => {
+  assert.match(app, /Reconnecting to your room/);
+  assert.match(app, /Reconnecting to your match/);
+  assert.doesNotMatch(app, /path="\\/room:\/code" element=\{user&&socket\?/);
+});
+
+test("lobby and gameplay views automatically resume after Socket.IO reconnects", () => {
+  assert.match(app, /const onConnect=\(\)=>resumeRoom\(\)/);
+  assert.match(app, /const onConnect=\(\)=>resumeGame\(\)/);
+  assert.match(app, /Connection lost\. Gameverse reconnect hone par room automatically resume hoga/);
+});
+
+test("lobby room summaries restore recent room chat after reconnect or refresh", () => {
+  assert.match(server, /maxPlayers: room\.maxPlayers, chat: \(room\.chat \|\| \[\]\)\.slice\(-40\)/);
+  assert.match(app, /setChat\(res\.room\.chat \|\| \[\]\)/);
+  assert.match(app, /if\(Array\.isArray\(r\.chat\)\)setChat\(r\.chat\.slice\(-40\)\)/);
+});
+
+test("copy room code action reports success or a manual-copy fallback", () => {
+  assert.match(app, /async function copyRoomCode\(\)/);
+  assert.match(app, /navigator\.clipboard\?\.writeText/);
+  assert.match(app, /Clipboard unavailable/);
+  assert.match(app, /Room code copied/);
+});
+
+test("responsive Avatar Studio has fluid intermediate-width columns and stacks before overflow", () => {
+  assert.match(css, /@media\(max-width:1180px\)[\s\S]*?\.studio-layout-premium\{grid-template-columns:minmax\(0,\.9fr\) minmax\(0,1\.1fr\)/);
+  assert.match(css, /@media\(max-width:900px\)[\s\S]*?\.studio-layout-premium\{grid-template-columns:minmax\(0,1fr\)/);
+});
+
+test("loading indicators have visible spinner and avatar fallback styling", () => {
+  assert.match(css, /\.spin\{animation:gameverseSpin 1s linear infinite/);
+  assert.match(css, /\.avatar-loading\{/);
+  assert.match(css, /@keyframes gameverseSpin/);
+});
+
+test("medium and narrow phone profile statistics remain readable", () => {
+  assert.match(css, /@media\(max-width:520px\)[\s\S]*?\.profile-stats\{grid-template-columns:1fr\}/);
 });
