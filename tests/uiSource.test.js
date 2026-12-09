@@ -453,6 +453,6 @@ test("UNO hand section has explicit spacing and mobile wrapping for action contr
 
 
 test("auth page stacks before the tablet grid becomes too narrow", () => {
-  assert.match(css, /@media\(max-width:860px\)[\s\S]*?\.auth-shell\{grid-template-columns:minmax\(0,1fr\);justify-items:center/);
+  assert.match(css, /@media\(min-width:721px\) and \(max-width:860px\)[\s\S]*?\.auth-shell\{grid-template-columns:minmax\(0,1fr\);justify-items:center/);
   assert.match(css, /\.auth-card-panel\{width:min\(100%,460px\)\}/);
 });
